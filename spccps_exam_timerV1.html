@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>考試監考計時器 | Exam Timer</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;       
+            --panel-bg: #1e293b;       
+            --text-main: #f8fafc;      
+            --text-muted: #94a3b8;     
+            --accent-color: #38bdf8;   
+            --border-color: #334155;   
+            
+            --btn-default: #334155;    
+            --btn-start: #10b981;      
+            --btn-pause: #f59e0b;      
+            --btn-reset: #ef4444;      
+            --btn-custom: #8b5cf6;     
+            --btn-toggle: #475569;
+        }
+
+        body {
+            font-family: 'PingFang HK', 'Microsoft JhengHei', system-ui, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 2rem;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            box-sizing: border-box;
+            overflow: hidden; 
+        }
+
+        /* 頂部區域佈局 */
+        .header {
+            display: grid;
+            grid-template-columns: 100px 1fr 220px;
+            align-items: center;
+            margin-bottom: 1.5rem;
+            padding-bottom: 1rem;
+            border-bottom: 2px solid var(--border-color);
+            gap: 2rem;
+        }
+
+        .logo-container {
+            width: 100px;
+            height: 100px;
+        }
+
+        .logo-container img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+
+        .title-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .exam-title-input {
+            font-size: clamp(2rem, 4vw, 3.5rem);
+            font-weight: bold;
+            border: none;
+            background: transparent;
+            color: var(--text-main);
+            width: 100%;
+            text-align: center;
+            border-bottom: 2px dashed transparent;
+            margin-bottom: 0.5rem;
+            font-family: inherit;
+        }
+
+        .exam-title-input:focus {
+            outline: none;
+            border-bottom: 2px dashed var(--accent-color);
+        }
+
+        .exam-title-input::placeholder {
+            color: #475569;
+        }
+
+        .total-time-display {
+            font-size: clamp(1.2rem, 2vw, 1.8rem);
+            font-weight: 600;
+            color: var(--accent-color);
+            letter-spacing: 2px;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* 右上角系統時間 */
+        .system-time-container {
+            text-align: right;
+            background: rgba(56, 189, 248, 0.1);
+            padding: 1rem;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+        }
+
+        .system-time-label {
+            font-size: 1rem;
+            color: var(--text-muted);
+            margin-bottom: 0.25rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .system-time-value {
+            font-size: 1.8rem;
+            font-weight: bold;
+            color: var(--accent-color);
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* 內容區佈局 */
+        .layout {
+            display: flex;
+            flex: 1;
+            gap: 2rem;
+            min-height: 0; 
+        }
+
+        /* 左側主計時區 */
+        .main-display {
+            flex: 2;
+            display: flex;
+            flex-direction: column;
+            background: var(--panel-bg);
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            padding: 2rem;
+            position: relative;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .clock-container {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            width: 100%;
+            min-height: 200px;
+        }
+
+        .digital-face {
+            font-size: min(22vw, 35vh); 
+            font-weight: bold;
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+            color: var(--text-main);
+            text-shadow: 0 0 30px rgba(56, 189, 248, 0.2);
+            transition: font-size 0.2s ease-out;
+        }
+
+        .analog-face {
+            display: none; 
+            width: min(35vw, 45vh);
+            height: min(35vw, 45vh);
+            border-radius: 50%;
+            background: conic-gradient(var(--accent-color) var(--pie-percent, 100%), var(--bg-color) 0);
+            border: 8px solid var(--border-color);
+            box-shadow: 0 10px 30px rgba(0,0,0,0.3), inset 0 0 20px rgba(0,0,0,0.5);
+            position: relative;
+            justify-content: center;
+            align-items: center;
+            transition: width 0.2s ease-out, height 0.2s ease-out;
+        }
+
+        .analog-face::after {
+            content: '';
+            position: absolute;
+            top: 50%; left: 50%;
+            width: 4px; height: 4px;
+            background: var(--text-main);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            box-shadow: 0 -min(16vw, 21vh) 0 0 rgba(255,255,255,0.3); 
+        }
+
+        .analog-face.active, .digital-face.active { display: flex; }
+        .digital-face.hidden { display: none; }
+
+        /* 底部控制列 */
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+
+        button {
+            font-size: clamp(1rem, 1.2vw, 1.3rem);
+            padding: 0.8rem 1.5rem;
+            cursor: pointer;
+            border: none;
+            border-radius: 12px;
+            font-weight: 600;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            font-family: inherit;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        button:hover:not(:disabled) { 
+            filter: brightness(1.15);
+            transform: translateY(-2px);
+        }
+        
+        button:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        button:disabled { 
+            opacity: 0.3; 
+            cursor: not-allowed; 
+            box-shadow: none;
+        }
+
+        .btn-time { background-color: var(--btn-default); color: white; }
+        .btn-custom { background-color: var(--btn-custom); color: white; }
+        .btn-start { background-color: var(--btn-start); color: white; }
+        .btn-pause { background-color: var(--btn-pause); color: white; }
+        .btn-reset { background-color: var(--btn-reset); color: white; }
+        .btn-toggle { background-color: var(--btn-toggle); color: white; border: 2px solid var(--accent-color); }
+        .btn-lang { background-color: transparent; color: var(--text-muted); border: 2px solid var(--border-color); }
+
+        .btn-time.active {
+            box-shadow: 0 0 0 3px var(--bg-color), 0 0 0 6px var(--accent-color);
+            background-color: #475569; 
+        }
+
+        /* 右側資訊列 */
+        .sidebar {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .info-box {
+            background: var(--panel-bg);
+            padding: 1.5rem;
+            border-radius: 16px;
+            border: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+        }
+
+        .info-box h3 {
+            margin: 0 0 0.5rem 0;
+            color: var(--text-muted);
+            font-size: clamp(1rem, 1.2vw, 1.3rem);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .info-value {
+            font-size: clamp(2.5rem, 3.5vw, 4rem);
+            font-weight: bold;
+            color: var(--text-main);
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* 暫停累積時間 UI */
+        .pause-tracker {
+            display: none; 
+            flex-direction: column;
+            align-items: center;
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px dashed var(--border-color);
+            width: 80%;
+        }
+
+        .pause-tracker.active {
+            display: flex;
+        }
+
+        .pause-tracker-label {
+            font-size: 0.9rem;
+            color: var(--btn-pause);
+            font-weight: 600;
+            margin-bottom: 0.2rem;
+            text-transform: uppercase;
+        }
+
+        .pause-tracker-value {
+            font-size: 1.8rem;
+            color: var(--btn-pause);
+            font-weight: bold;
+            font-variant-numeric: tabular-nums;
+            font-family: 'Courier New', Courier, monospace;
+        }
+
+        /* 考試狀態指示 */
+        .status-container {
+            position: absolute;
+            top: 2rem;
+            right: 2rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            font-size: 1.6rem;
+            font-weight: bold;
+            background: rgba(0,0,0,0.2);
+            padding: 0.5rem 1rem;
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.1);
+            z-index: 10;
+        }
+
+        .status-dot {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background-color: var(--text-muted);
+            box-shadow: 0 0 12px currentColor;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="logo-container">
+            <img src="logo.png" alt="Logo" onerror="this.style.display='none'">
+        </div>
+        <div class="title-container">
+            <input type="text" class="exam-title-input" id="input-title" placeholder="點擊輸入考試科目..." />
+            <div class="total-time-display">
+                <span id="lbl-total-time">總考試時間：</span>
+                <span id="total-time">45</span>
+                <span id="lbl-min-unit"> 分鐘</span>
+            </div>
+        </div>
+        <div class="system-time-container">
+            <div class="system-time-label" id="lbl-sys-time">系統現在時間</div>
+            <div class="system-time-value" id="real-time">--:--:--</div>
+        </div>
+    </div>
+
+    <div class="layout">
+        <div class="main-display">
+            <div class="status-container">
+                <div class="status-dot" id="status-dot"></div>
+                <span id="exam-status">未開始</span>
+            </div>
+            
+            <div class="clock-container">
+                <div class="digital-face active" id="digital-clock">45:00</div>
+                <div class="analog-face" id="analog-clock"></div>
+            </div>
+            
+            <div class="controls">
+                <button class="btn-time" id="btn-30">30 分鐘</button>
+                <button class="btn-time active" id="btn-45">45 分鐘</button>
+                <button class="btn-custom" id="btn-custom">自訂時間</button>
+                <button class="btn-toggle" id="btn-toggle-view">切換樣式 ⚽</button>
+                <button class="btn-lang" id="btn-lang">EN / 中</button>
+                <div style="width: 100%; height: 0;"></div>
+                <button class="btn-start" id="btn-start">開始</button>
+                <button class="btn-pause" id="btn-pause" disabled>暫停</button>
+                <button class="btn-reset" id="btn-reset">重置</button>
+            </div>
+        </div>
+
+        <div class="sidebar">
+            <div class="info-box">
+                <h3 id="lbl-start-time">開始時間</h3>
+                <div class="info-value" id="start-time">--:--:--</div>
+            </div>
+            <div class="info-box" style="justify-content: flex-start; padding-top: 2rem;">
+                <h3 id="lbl-end-time">預計結束時間</h3>
+                <div class="info-value" id="end-time">--:--:--</div>
+                
+                <div class="pause-tracker" id="pause-tracker">
+                    <div class="pause-tracker-label" id="lbl-pause-tracker">累積補時 (暫停)</div>
+                    <div class="pause-tracker-value" id="pause-tracker-value">+00:00</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const i18n = {
+            zh: {
+                title: "考試監考計時器 | Exam Timer",
+                placeholder: "點擊輸入考試科目...",
+                totalTimeLbl: "總考試時間：",
+                minUnit: " 分鐘",
+                sysTime: "系統現在時間",
+                statusPrep: "未開始",
+                statusRunning: "進行中",
+                statusPaused: "已暫停",
+                statusEnded: "考試結束",
+                btn30: "30 分鐘",
+                btn45: "45 分鐘",
+                btnCustom: "自訂時間",
+                btnToggle: "切換樣式 ⚽",
+                btnStart: "開始",
+                btnPause: "暫停",
+                btnReset: "重置",
+                startLbl: "開始時間",
+                endLbl: "預計結束時間",
+                pauseTrackerLbl: "累積補時 (暫停)",
+                promptMsg: "請輸入自訂考試時間（分鐘）：",
+                promptErr: "請輸入有效的正整數分鐘數 (1-999)。"
+            },
+            en: {
+                title: "Exam Invigilation Timer",
+                placeholder: "Click to enter exam title...",
+                totalTimeLbl: "Total Duration: ",
+                minUnit: " Mins",
+                sysTime: "Current System Time",
+                statusPrep: "Ready",
+                statusRunning: "In Progress",
+                statusPaused: "Paused",
+                statusEnded: "Exam Ended",
+                btn30: "30 Mins",
+                btn45: "45 Mins",
+                btnCustom: "Custom Time",
+                btnToggle: "Toggle View ⚽",
+                btnStart: "Start",
+                btnPause: "Pause",
+                btnReset: "Reset",
+                startLbl: "Start Time",
+                endLbl: "Expected End Time",
+                pauseTrackerLbl: "Total Time Added",
+                promptMsg: "Enter custom duration (minutes):",
+                promptErr: "Please enter a valid positive integer (1-999)."
+            }
+        };
+
+        // State variables
+        let currentLang = 'zh';
+        let totalDurationMinutes = 45;
+        let remainingSeconds = 45 * 60;
+        let timerState = 'stopped'; 
+        let isAnalogView = false; 
+        
+        // Exact Second Tracking (Fixing the rounding drift)
+        let exactStartTimeUnix = null;      // When did the exam *actually* start (seconds)
+        let totalAccumulatedPauseSeconds = 0; // Total full seconds paused historically
+        let currentSessionPauseSeconds = 0;   // Full seconds paused in the *current* pause state
+
+        // DOM Elements
+        const displayDigital = document.getElementById('digital-clock');
+        const displayAnalog = document.getElementById('analog-clock');
+        const displayRealTime = document.getElementById('real-time');
+        const displayStartTime = document.getElementById('start-time');
+        const displayEndTime = document.getElementById('end-time');
+        const displayTotalTime = document.getElementById('total-time');
+        const displayStatus = document.getElementById('exam-status');
+        const displayStatusDot = document.getElementById('status-dot');
+        const pauseTrackerBox = document.getElementById('pause-tracker');
+        const pauseTrackerValue = document.getElementById('pause-tracker-value');
+        
+        const btn30 = document.getElementById('btn-30');
+        const btn45 = document.getElementById('btn-45');
+        const btnCustom = document.getElementById('btn-custom');
+        const btnToggleView = document.getElementById('btn-toggle-view');
+        const btnLang = document.getElementById('btn-lang');
+        const btnStart = document.getElementById('btn-start');
+        const btnPause = document.getElementById('btn-pause');
+        const btnReset = document.getElementById('btn-reset');
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function formatClockTime(date) {
+            const h = date.getHours().toString().padStart(2, '0');
+            const m = date.getMinutes().toString().padStart(2, '0');
+            const s = date.getSeconds().toString().padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+
+        function applyLanguage() {
+            const t = i18n[currentLang];
+            document.title = t.title;
+            document.getElementById('input-title').placeholder = t.placeholder;
+            document.getElementById('lbl-total-time').textContent = t.totalTimeLbl;
+            document.getElementById('lbl-min-unit').textContent = t.minUnit;
+            document.getElementById('lbl-sys-time').textContent = t.sysTime;
+            
+            document.getElementById('btn-30').textContent = t.btn30;
+            document.getElementById('btn-45').textContent = t.btn45;
+            document.getElementById('btn-custom').textContent = t.btnCustom;
+            document.getElementById('btn-toggle-view').textContent = t.btnToggle;
+            document.getElementById('btn-start').textContent = t.btnStart;
+            document.getElementById('btn-pause').textContent = t.btnPause;
+            document.getElementById('btn-reset').textContent = t.btnReset;
+            
+            document.getElementById('lbl-start-time').textContent = t.startLbl;
+            document.getElementById('lbl-end-time').textContent = t.endLbl;
+            document.getElementById('lbl-pause-tracker').textContent = t.pauseTrackerLbl;
+            
+            updateStatusDisplay();
+        }
+
+        btnLang.addEventListener('click', () => {
+            currentLang = currentLang === 'zh' ? 'en' : 'zh';
+            applyLanguage();
+        });
+
+        function updateStatusDisplay() {
+            const t = i18n[currentLang];
+            if (timerState === 'running') {
+                displayStatus.textContent = t.statusRunning;
+                displayStatus.style.color = '#10b981'; 
+                displayStatusDot.style.backgroundColor = '#10b981';
+            } else if (timerState === 'paused') {
+                displayStatus.textContent = t.statusPaused;
+                displayStatus.style.color = '#f59e0b'; 
+                displayStatusDot.style.backgroundColor = '#f59e0b';
+            } else if (remainingSeconds <= 0) {
+                displayStatus.textContent = t.statusEnded;
+                displayStatus.style.color = '#ef4444'; 
+                displayStatusDot.style.backgroundColor = '#ef4444';
+            } else {
+                displayStatus.textContent = t.statusPrep;
+                displayStatus.style.color = '#94a3b8'; 
+                displayStatusDot.style.backgroundColor = '#94a3b8';
+            }
+        }
+
+        function updateClocks() {
+            displayDigital.textContent = formatTime(remainingSeconds);
+            const percentage = Math.min(100, (remainingSeconds / 3600) * 100);
+            displayAnalog.style.setProperty('--pie-percent', `${percentage}%`);
+        }
+
+        btnToggleView.addEventListener('click', () => {
+            isAnalogView = !isAnalogView;
+            if (isAnalogView) {
+                displayDigital.classList.remove('active');
+                displayDigital.classList.add('hidden');
+                displayAnalog.classList.add('active');
+            } else {
+                displayAnalog.classList.remove('active');
+                displayDigital.classList.remove('hidden');
+                displayDigital.classList.add('active');
+            }
+        });
+
+        function setDuration(minutes) {
+            if (timerState === 'running') return; 
+            if (isNaN(minutes) || minutes <= 0) return;
+
+            totalDurationMinutes = minutes;
+            remainingSeconds = minutes * 60;
+            displayTotalTime.textContent = minutes;
+            
+            updateClocks();
+            
+            btn30.classList.toggle('active', minutes === 30);
+            btn45.classList.toggle('active', minutes === 45);
+            btnCustom.classList.toggle('active', minutes !== 30 && minutes !== 45);
+            
+            displayStartTime.textContent = '--:--:--';
+            displayEndTime.textContent = '--:--:--';
+            timerState = 'stopped';
+            
+            exactStartTimeUnix = null;
+            totalAccumulatedPauseSeconds = 0;
+            currentSessionPauseSeconds = 0;
+            pauseTrackerBox.classList.remove('active');
+            
+            updateButtons();
+            updateStatusDisplay();
+        }
+
+        btn30.addEventListener('click', () => setDuration(30));
+        btn45.addEventListener('click', () => setDuration(45));
+        
+        btnCustom.addEventListener('click', () => {
+            if (timerState === 'running') return;
+            const t = i18n[currentLang];
+            const input = prompt(t.promptMsg, "60");
+            if (input !== null) {
+                const parsedMin = parseInt(input, 10);
+                if (!isNaN(parsedMin) && parsedMin > 0 && parsedMin <= 999) {
+                    setDuration(parsedMin);
+                } else {
+                    alert(t.promptErr);
+                }
+            }
+        });
+
+        // The Master Loop
+        setInterval(() => {
+            const now = new Date();
+            const currentUnixSeconds = Math.floor(now.getTime() / 1000);
+            displayRealTime.textContent = formatClockTime(now);
+
+            if (timerState === 'running') {
+                if (remainingSeconds > 0) {
+                    // Calculate remaining time precisely based on Unix seconds elapsed
+                    const totalExpectedSeconds = totalDurationMinutes * 60;
+                    const elapsedSeconds = currentUnixSeconds - exactStartTimeUnix - totalAccumulatedPauseSeconds;
+                    remainingSeconds = Math.max(0, totalExpectedSeconds - elapsedSeconds);
+                    updateClocks();
+                } else {
+                    timerState = 'stopped';
+                    updateButtons();
+                    updateStatusDisplay();
+                }
+            } else if (timerState === 'paused') {
+                // If paused, increment the current session pause tracker
+                const theoreticalElapsed = currentUnixSeconds - exactStartTimeUnix - totalAccumulatedPauseSeconds;
+                const totalExpectedSeconds = totalDurationMinutes * 60;
+                
+                // The difference between what we *should* have elapsed vs what we *actually* elapsed is our pause time
+                currentSessionPauseSeconds = theoreticalElapsed - (totalExpectedSeconds - remainingSeconds);
+                
+                // Recalculate End Time by adding exact duration and total pause seconds to the exact start time
+                const exactEndTimeUnix = exactStartTimeUnix + (totalDurationMinutes * 60) + totalAccumulatedPauseSeconds + currentSessionPauseSeconds;
+                displayEndTime.textContent = formatClockTime(new Date(exactEndTimeUnix * 1000));
+            }
+
+            // Display Pause Tracker if needed
+            const totalDisplayPause = totalAccumulatedPauseSeconds + currentSessionPauseSeconds;
+            if (totalDisplayPause > 0) {
+                pauseTrackerBox.classList.add('active');
+                pauseTrackerValue.textContent = '+' + formatTime(totalDisplayPause);
+            }
+            
+        }, 1000); // Check roughly every second
+
+        btnStart.addEventListener('click', () => {
+            if (remainingSeconds <= 0) return;
+            
+            const currentUnixSeconds = Math.floor(new Date().getTime() / 1000);
+
+            if (timerState === 'stopped') {
+                exactStartTimeUnix = currentUnixSeconds;
+                displayStartTime.textContent = formatClockTime(new Date());
+            } else if (timerState === 'paused') {
+                totalAccumulatedPauseSeconds += currentSessionPauseSeconds;
+                currentSessionPauseSeconds = 0;
+            }
+            
+            const exactEndTimeUnix = exactStartTimeUnix + (totalDurationMinutes * 60) + totalAccumulatedPauseSeconds;
+            displayEndTime.textContent = formatClockTime(new Date(exactEndTimeUnix * 1000));
+            
+            timerState = 'running';
+            updateButtons();
+            updateStatusDisplay();
+        });
+
+        btnPause.addEventListener('click', () => {
+            if (timerState === 'running') {
+                timerState = 'paused';
+                updateButtons();
+                updateStatusDisplay();
+            }
+        });
+
+        btnReset.addEventListener('click', () => {
+            timerState = 'stopped';
+            remainingSeconds = totalDurationMinutes * 60;
+            exactStartTimeUnix = null;
+            totalAccumulatedPauseSeconds = 0;
+            currentSessionPauseSeconds = 0;
+            
+            updateClocks();
+            displayStartTime.textContent = '--:--:--';
+            displayEndTime.textContent = '--:--:--';
+            pauseTrackerBox.classList.remove('active');
+            
+            updateButtons();
+            updateStatusDisplay();
+        });
+
+        function updateButtons() {
+            btnStart.disabled = (timerState === 'running');
+            btnPause.disabled = (timerState !== 'running');
+            const timeBtnsDisabled = (timerState === 'running' || timerState === 'paused');
+            btn30.disabled = timeBtnsDisabled;
+            btn45.disabled = timeBtnsDisabled;
+            btnCustom.disabled = timeBtnsDisabled;
+        }
+
+        applyLanguage();
+        updateClocks();
+        displayRealTime.textContent = formatClockTime(new Date());
+    </script>
+</body>
+</html>
